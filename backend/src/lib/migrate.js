@@ -1,12 +1,18 @@
-import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
-import { pool, q } from './db.js';
+import { pool, q, ZONA } from './db.js';
+import { SCHEMA } from './schema.js';
 
 /** Crea las tablas si no existen y el usuario administrador inicial. */
 export async function migrar() {
-  const sql = await readFile(new URL('../../db/schema.sql', import.meta.url), 'utf8');
-  await q(sql);
+  await q(SCHEMA);
+  // La zona horaria define qué es "hoy" y "este mes". Se guarda en la base de datos
+  // (no en la conexión) porque el pool de Neon no acepta parámetros de conexión.
+  try {
+    await q(`DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET timezone = %L', current_database(), '${ZONA}'); END $$`);
+  } catch (e) {
+    console.warn('No se pudo fijar la zona horaria de la base de datos:', e.message);
+  }
   const { rows } = await q('SELECT count(*)::int AS n FROM usuarios');
   if (rows[0].n === 0) {
     const usuario = process.env.ADMIN_USUARIO || 'admin';

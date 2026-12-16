@@ -8,7 +8,10 @@ export const ZONA = process.env.ZONA_HORARIA || 'America/Bogota';
 
 export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  options: `-c timezone=${ZONA}`,
+  // En Vercel cada función abre pocas conexiones; Neon pone el pool grande del otro lado.
+  max: process.env.VERCEL ? 3 : 10,
+  connectionTimeoutMillis: 10000,
 });
+// La zona horaria (America/Bogota) la fija la migración en la base de datos: ver migrate.js
 
 export const q = (text, params) => pool.query(text, params);

@@ -9,10 +9,20 @@ import reportes from './routes/reportes.js';
 import exportar from './routes/exportar.js';
 
 const app = express();
-app.use(cors({ origin: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',') }));
+app.use(cors({
+  origin: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim().replace(/\/$/, '')),
+  exposedHeaders: ['Content-Disposition'], // para que el frontend lea el nombre de los archivos descargados
+}));
 app.use(express.json({ limit: '1mb' }));
 
+app.get('/', (_req, res) => res.json({ api: 'SJ Repuestos', ok: true, salud: '/api/salud' }));
 app.get('/api/salud', (_req, res) => res.json({ ok: true }));
+
+// Crea las tablas antes de atender la primera petición (en Vercel no hay un "arranque" fijo).
+let preparada = null;
+const prepararBase = () => (preparada ??= migrarConReintentos().catch((e) => { preparada = null; throw e; }));
+app.use(async (_req, _res, next) => { await prepararBase(); next(); });
+
 app.use('/api/auth', auth);
 app.use('/api/clientes', requiereSesion, clientes);
 app.use('/api/movimientos', requiereSesion, movimientos);
@@ -28,17 +38,25 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Error interno del servidor' });
 });
 
-const PORT = Number(process.env.PORT) || 4000;
-
 // Reintenta la conexión mientras la base de datos arranca (útil en Docker)
-for (let intento = 1; ; intento++) {
-  try {
-    await migrar();
-    break;
-  } catch (e) {
-    if (intento >= 15) throw e;
-    console.log(`Esperando la base de datos (${intento})...`);
-    await new Promise((r) => setTimeout(r, 2000));
+async function migrarConReintentos(intentos = process.env.VERCEL ? 2 : 15) {
+  for (let intento = 1; ; intento++) {
+    try {
+      return await migrar();
+    } catch (e) {
+      if (intento >= intentos) throw e;
+      console.log(`Esperando la base de datos (${intento})...`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
   }
 }
-app.listen(PORT, () => console.log(`API de SJ Repuestos en http://localhost:${PORT}`));
+
+// En Vercel la app se exporta y Vercel la convierte en una función.
+// En tu PC o en Docker se queda escuchando en un puerto.
+export default app;
+
+if (!process.env.VERCEL) {
+  const PORT = Number(process.env.PORT) || 4000;
+  await prepararBase();
+  app.listen(PORT, () => console.log(`API de SJ Repuestos en http://localhost:${PORT}`));
+}

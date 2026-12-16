@@ -61,6 +61,19 @@ Para apagarlo: `docker compose down` (los datos se conservan en el volumen `dato
 
 Las tablas y el usuario inicial se crean solos al arrancar la API.
 
+## Opción 3: publicarlo en internet (Vercel + Neon)
+
+Base de datos en **Neon** (PostgreSQL en la nube) y dos proyectos en **Vercel** desde este mismo repositorio: uno para el backend y otro para el frontend.
+
+1. **Neon:** crea un proyecto (región AWS US East) y copia la *connection string* **pooled** (el host tiene `-pooler`).
+2. **Vercel, backend:** *Add New → Project*, importa el repo y pon **Root Directory = `backend`** (Framework: Express). Variables de entorno:
+   `DATABASE_URL` (la de Neon), `JWT_SECRET` (texto largo y aleatorio), `ADMIN_USUARIO`, `ADMIN_CLAVE`, `ADMIN_NOMBRE`, `CORS_ORIGIN` (la URL del frontend, se pone después).
+   Las tablas y el usuario admin se crean solos en la primera petición.
+3. **Vercel, frontend:** otro proyecto con el mismo repo y **Root Directory = `frontend`** (Framework: Vite). Variable: `VITE_API_URL = https://<tu-backend>.vercel.app/api`.
+4. Vuelve al backend, pon `CORS_ORIGIN = https://<tu-frontend>.vercel.app` y haz *Redeploy*.
+
+Cada `git push` a `main` vuelve a publicar los dos proyectos.
+
 ## API
 
 Todas las rutas, menos `/api/auth/login` y `/api/salud`, piden el encabezado `Authorization: Bearer <token>`.
