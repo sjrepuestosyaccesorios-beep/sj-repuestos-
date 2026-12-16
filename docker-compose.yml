@@ -1,0 +1,49 @@
+# Levanta todo el sistema: base de datos, API y página web.
+#   docker compose up -d --build
+# Luego abre http://localhost:8080
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sj
+      POSTGRES_PASSWORD: ${DB_CLAVE:-sj_clave}
+      POSTGRES_DB: sj_repuestos
+      TZ: America/Bogota
+    volumes:
+      - datos:/var/lib/postgresql/data
+    ports:
+      - "5544:5432"   # 5544 en tu PC para no chocar con otro PostgreSQL instalado
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sj -d sj_repuestos"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://sj:${DB_CLAVE:-sj_clave}@db:5432/sj_repuestos
+      PORT: 4000
+      JWT_SECRET: ${JWT_SECRET:-cambia-esta-clave-secreta}
+      ADMIN_USUARIO: ${ADMIN_USUARIO:-admin}
+      ADMIN_CLAVE: ${ADMIN_CLAVE:-admin123}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Sebastian}
+      CORS_ORIGIN: http://localhost:8080
+    ports:
+      - "4000:4000"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  datos:
